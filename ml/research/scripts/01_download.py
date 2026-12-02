@@ -1,9 +1,10 @@
-"""Download source artworks from Hugging Face and unpack them into data/raw/<source>/.
+"""Завантаження творів з Hugging Face (ArtBench-PD, WikiArt).
 
+Запуск:
     uv run python scripts/01_download.py artbench-pd
     uv run python scripts/01_download.py wikiart --max-shards 5
 
-Result: data/raw/<source>/images/<artist>/<image_id>.jpg and data/raw/<source>/catalog.parquet
+Результати: data/raw/<джерело>/images/<художник>/<image_id>.jpg, data/raw/<джерело>/catalog.parquet
 """
 
 from __future__ import annotations
@@ -49,7 +50,6 @@ def list_parquet_files(repo: str) -> list[dict]:
 
 
 def class_label_names(repo: str) -> dict[str, list[str]]:
-    """Names of ClassLabel features (wikiart stores artist/style as ints)."""
     r = requests.get("https://datasets-server.huggingface.co/info", params={"dataset": repo}, timeout=30)
     r.raise_for_status()
     info = next(iter(r.json()["dataset_info"].values()))
@@ -89,7 +89,7 @@ def extract(parquet_path: Path, shard: int, spec: dict, labels: dict, out_dir: P
                 style = labels[spec["style_col"]][style]
             artist = slug(artist)
             if artist in ("unknown-artist", "unknown"):
-                continue  # cannot be used for artist-level splits or same-artist negatives
+                continue
             data = rec["image"]["bytes"]
             dst = out_dir / "images" / artist / f"{image_id}.jpg"
             dst.parent.mkdir(parents=True, exist_ok=True)

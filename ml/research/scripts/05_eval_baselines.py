@@ -1,14 +1,9 @@
-"""Stage 2: baselines without training - pHash, SSCD, CLIP (+ background score normalisation).
+"""Бейзлайни без навчання: pHash, SSCD, CLIP (з нормалізацією за фоном і без).
 
+Запуск:
     uv run python scripts/05_eval_baselines.py --dataset data/processed/artbench_v1
 
-Index per split = originals of that split + distractors (minus collage backgrounds). Thresholds
-for the test split are also transferred from val. Outputs go to runs/baselines_<dataset>/:
-    metrics.json     full metrics per method and split
-    per_type.csv     recall at precision >= 0.99 and top-1 per modification type
-    summary.md       the main comparison table
-    per_type.png     recall per modification type
-    false_positives_<method>.png   the highest-scoring wrong matches
+Результати: runs/baselines_<dataset>/ (summary.md, metrics.json, per_type.csv, per_type.png, false_positives_*.png)
 """
 
 from __future__ import annotations

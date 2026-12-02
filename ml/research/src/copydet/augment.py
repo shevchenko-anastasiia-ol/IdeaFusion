@@ -1,12 +1,4 @@
-"""The 12 copy-modification types of the threat model (chapter 1, table 1.1 / section 1.4.1).
-
-Each modification is a function `(img, rng, ctx) -> (modified_img, params)`. All randomness
-comes from the passed `numpy.random.Generator`, so a query is fully reproducible from its seed,
-and the returned `params` are stored in the manifest to describe exactly what was done.
-
-Types listed in `HELD_OUT_TYPES` must never be used for training (pitfall "same
-modifications in train and test", section 1.4.3).
-"""
+"""12 типів модифікацій-копій (AugLy); колаж і скріншот — лише для тесту."""
 
 from __future__ import annotations
 
@@ -26,7 +18,6 @@ from copydet.imageio import load_rgb
 
 @dataclass
 class AugContext:
-    """External material some modifications need (collage backgrounds)."""
 
     distractor_paths: Sequence[Path] = field(default_factory=list)
 
@@ -50,7 +41,6 @@ def _u(rng: np.random.Generator, lo: float, hi: float) -> float:
 
 
 def _text_fonts() -> list[Path]:
-    # Symbol fonts render pictograms, not text; they are excluded from text/watermark overlays.
     skip = ("dingbat", "entypo", "symbol", "emoji", "icon", "webdings")
     fonts = sorted(Path(augly_utils.FONTS_DIR).glob("*.ttf"))
     return [f for f in fonts if f.with_suffix(".pkl").exists() and not any(s in f.stem.lower() for s in skip)]
@@ -66,7 +56,6 @@ _SCREENSHOT_TEMPLATES = sorted(Path(augly_utils.SCREENSHOT_TEMPLATES_DIR).glob("
 
 
 def _random_text(rng: np.random.Generator) -> list[list[int]]:
-    """AugLy maps indices onto the font's charset modulo its length, so any ints work."""
     lines = int(rng.integers(1, 4))
     return [rng.integers(0, 10_000, size=int(rng.integers(4, 16))).tolist() for _ in range(lines)]
 
@@ -89,7 +78,6 @@ def resize(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> AugRe
 
 @_register("crop")
 def crop(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> AugResult:
-    # Keeps 45-80% of the area: a noticeable crop, but still mostly the whole work.
     w, h = _u(rng, 0.6, 0.9), _u(rng, 0.6, 0.9)
     x1, y1 = _u(rng, 0, 1 - w), _u(rng, 0, 1 - h)
     box = {"x1": x1, "y1": y1, "x2": round(x1 + w, 4), "y2": round(y1 + h, 4)}
@@ -158,7 +146,6 @@ def text_overlay(img: Image.Image, rng: np.random.Generator, ctx: AugContext) ->
 
 @_register("watermark")
 def watermark(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> AugResult:
-    """Semi-transparent text or logo, the way people "sign" a stolen work."""
     if rng.random() < 0.5:
         font = _FONTS[int(rng.integers(len(_FONTS)))]
         params = {
@@ -212,13 +199,10 @@ def screenshot(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> A
 
 @_register("collage")
 def collage(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> AugResult:
-    """The work pasted onto someone else's image, occupying 35-60% of its height."""
     if not ctx.distractor_paths:
         raise ValueError("collage needs AugContext.distractor_paths")
     bg_path = Path(ctx.distractor_paths[int(rng.integers(len(ctx.distractor_paths)))])
     background = load_rgb(bg_path)
-    # Make the background comparable in size to the work, otherwise a 256px work pasted
-    # onto a 4k background would vanish.
     target = max(img.size) * _u(rng, 1.0, 1.5)
     scale = target / max(background.size)
     background = background.resize(
@@ -244,7 +228,6 @@ def collage(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> AugR
 
 @_register("fragment")
 def fragment(img: Image.Image, rng: np.random.Generator, ctx: AugContext) -> AugResult:
-    """A small piece (10-30% of the area) cut out and blown up to the original width."""
     area = _u(rng, 0.10, 0.30)
     aspect = _u(rng, 0.6, 1.6)
     w = min(0.95, math.sqrt(area * aspect))
@@ -263,7 +246,6 @@ TRAINABLE_TYPES: tuple[str, ...] = tuple(t for t in ALL_TYPES if t not in HELD_O
 
 
 def rng_for(seed: int, key: str) -> np.random.Generator:
-    """Deterministic generator per item, independent of processing order or worker count."""
     return np.random.default_rng([seed, zlib.crc32(key.encode("utf-8"))])
 
 

@@ -1,20 +1,4 @@
-"""Building the evaluation/training dataset of artwork copies (chapter 1, section 1.4).
-
-Input: a catalog (parquet) of source artworks with columns
-    image_id, path, artist, style (nullable), source, license
-Output, in `output_dir`:
-    originals/<image_id>.jpg       reference works that get "stolen"
-    queries/<query_id>.jpg         their modifications + hard negatives (no match in the index)
-    distractors/<image_id>.jpg     unrelated works: collage backgrounds, extra index noise
-    originals.parquet, queries.parquet, distractors.parquet, dataset_meta.json
-
-Rules from section 1.4.3 enforced here:
-* split by artist: an artist's works are all in one of train/val/test;
-* held-out modification types (collage, screenshot) appear only in test;
-* hard negatives are other works of the same artist (and same style) that must NOT match;
-* negatives that are near-duplicates of an original (same work scanned twice) are dropped,
-  otherwise they would be counted as false positives while actually being copies.
-"""
+"""Побудова датасету: розбиття за художником, модифікації, складні негативи, дистрактори."""
 
 from __future__ import annotations
 
@@ -49,14 +33,14 @@ class DatasetConfig:
     min_works_per_artist: int = 4
     max_originals_per_artist: int = 5
     hard_negatives_per_artist: int = 5
-    same_style_negatives: int = 300  # per val/test split, from artists not used for originals
+    same_style_negatives: int = 300
     n_distractors: int = 1000
     train_queries_per_original: int = 6
     held_out_types: list[str] = field(default_factory=lambda: sorted(augment.HELD_OUT_TYPES))
     max_side: int = 1024
     jpeg_quality: int = 95
     near_dup_hamming: int = 6
-    workers: int = 0  # 0 = min(8, cpu_count - 1)
+    workers: int = 0
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "DatasetConfig":
@@ -64,15 +48,10 @@ class DatasetConfig:
             return cls(**yaml.safe_load(f))
 
 
-# ---------------------------------------------------------------------------
-# Selection (pure pandas, no image IO): what becomes an original / negative / distractor
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class Selection:
-    originals: pd.DataFrame  # catalog rows + split
-    negatives: pd.DataFrame  # catalog rows + split + negative_kind + related_artist
+    originals: pd.DataFrame
+    negatives: pd.DataFrame
     distractors: pd.DataFrame
 
 
@@ -91,14 +70,12 @@ def select(catalog: pd.DataFrame, cfg: DatasetConfig) -> Selection:
 
     originals, negatives, used_artists = [], [], set()
     for artist in eligible:
-        # Give the artist to the split that is furthest behind its target.
         deficits = {s: target[s] - filled[s] for s in SPLITS if target[s] > filled[s]}
         if not deficits:
             break
         split = max(deficits, key=lambda s: deficits[s] / max(target[s], 1))
         works = catalog[catalog["artist"] == artist]
         works = works.iloc[rng.permutation(len(works))]
-        # At least one work of each artist is kept back as a hard negative.
         n_orig = min(cfg.max_originals_per_artist, len(works) - 1, deficits[split])
         if n_orig <= 0:
             continue
@@ -115,7 +92,6 @@ def select(catalog: pd.DataFrame, cfg: DatasetConfig) -> Selection:
     rest = catalog[~catalog["artist"].isin(used_artists)]
     rest = rest.iloc[rng.permutation(len(rest))]
 
-    # Same style, different (unused) artist: hard for content-based methods, never a copy.
     style_negs, style_taken = [], set()
     if "style" in rest and rest["style"].notna().any():
         for split in ("val", "test"):
@@ -131,11 +107,6 @@ def select(catalog: pd.DataFrame, cfg: DatasetConfig) -> Selection:
     taken = set(negatives_df["image_id"])
     distractors_df = rest[~rest["image_id"].isin(taken)].iloc[: cfg.n_distractors].reset_index(drop=True)
     return Selection(originals_df, negatives_df, distractors_df)
-
-
-# ---------------------------------------------------------------------------
-# Query plan: which (original, modification) pairs to generate
-# ---------------------------------------------------------------------------
 
 
 def plan_queries(originals: pd.DataFrame, cfg: DatasetConfig) -> pd.DataFrame:
@@ -156,10 +127,6 @@ def plan_queries(originals: pd.DataFrame, cfg: DatasetConfig) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------------------
-# Image IO (parallel)
-# ---------------------------------------------------------------------------
-
 _WORKER: dict = {}
 
 
@@ -173,7 +140,6 @@ def _init_worker(out_dir: str, distractor_paths: list[str], seed: int, quality: 
 
 
 def _copy_image(args: tuple[str, str, str, int, int]) -> dict:
-    """Normalise a source image (RGB, max side) into the dataset and hash it."""
     image_id, src, dst, max_side, quality = args
     img = limit_side(load_rgb(src), max_side)
     save_jpeg(img, dst, quality)
@@ -187,7 +153,7 @@ def _make_query(row: dict) -> dict:
     rng = augment.rng_for(_WORKER["seed"], row["query_id"])
     try:
         out, params = augment.apply(row["aug_type"], img, rng, _WORKER["ctx"])
-    except Exception as exc:  # one broken image must not kill a 20k-query run
+    except Exception as exc:
         return {**row, "path": None, "params": None, "error": repr(exc)}
     rel = f"queries/{row['query_id']}.jpg"
     save_jpeg(out, out_dir / rel, _WORKER["quality"])
@@ -203,11 +169,6 @@ def _pmap(fn, items: list, workers: int, desc: str, initializer=None, initargs=(
         return list(tqdm(ex.map(fn, items, chunksize=16), total=len(items), desc=desc))
 
 
-# ---------------------------------------------------------------------------
-# Orchestration
-# ---------------------------------------------------------------------------
-
-
 def _copy_set(df: pd.DataFrame, subdir: str, out: Path, cfg: DatasetConfig, workers: int) -> pd.DataFrame:
     jobs = [
         (r.image_id, str(r.path), str(out / subdir / f"{r.image_id}.jpg"), cfg.max_side, cfg.jpeg_quality)
@@ -220,11 +181,10 @@ def _copy_set(df: pd.DataFrame, subdir: str, out: Path, cfg: DatasetConfig, work
 
 
 def _drop_near_duplicates(originals: pd.DataFrame, negatives: pd.DataFrame, max_dist: int):
-    """Drop originals duplicating each other, and negatives duplicating any original."""
     oh = originals["phash"].to_numpy()
     d = hamming_matrix(oh, oh)
     np.fill_diagonal(d, 64)
-    dup_orig = np.triu(d <= max_dist).any(axis=0)  # keep the first of each duplicate pair
+    dup_orig = np.triu(d <= max_dist).any(axis=0)
     originals = originals[~dup_orig]
 
     oh = originals["phash"].to_numpy()
@@ -239,7 +199,6 @@ def _drop_near_duplicates(originals: pd.DataFrame, negatives: pd.DataFrame, max_
 def build(cfg: DatasetConfig, catalog: pd.DataFrame | None = None) -> dict:
     out = Path(cfg.output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    # Capped at 8: a pool of 17 workers on an 18-core Windows machine lost its workers and hung.
     workers = cfg.workers or min(8, max(1, (os.cpu_count() or 2) - 1))
     if catalog is None:
         catalog = pd.read_parquet(cfg.catalog)
@@ -312,7 +271,6 @@ def build(cfg: DatasetConfig, catalog: pd.DataFrame | None = None) -> dict:
 
 
 def _check_invariants(originals: pd.DataFrame, queries: pd.DataFrame, held_out_types: set[str]) -> None:
-    """Fail loudly if the split rules of section 1.4.3 are violated."""
     artist_splits = originals.groupby("artist")["split"].nunique()
     assert (artist_splits == 1).all(), "artist leaked across splits"
     neg_artists = queries.loc[queries["negative_kind"] == "same_artist"].groupby("related_artist")["split"].unique()

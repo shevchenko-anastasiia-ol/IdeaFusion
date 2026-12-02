@@ -1,16 +1,9 @@
-"""Stage 4, data: features of (query, candidate) pairs for signal fusion.
+"""Ознаки пар «запит — кандидат» (SSCD, pHash, CLIP, SIFT + RANSAC) для моделі злиття.
 
+Запуск:
     uv run python scripts/08_pair_features.py --dataset data/processed/artbench_v1
 
-Candidates = top-K of SSCD+norm (the chosen descriptor). For each pair:
-    sscd_raw, sscd_norm, sscd_gap (query's top-1 minus top-2 raw similarity), rank
-    phash_dist (min over the mirrored reference hash)
-    clip_raw, clip_norm (semantic, informational)
-    kp_* (SIFT + RANSAC: inliers, inlier ratio, grid coverage incl. the centre of the reference)
-    label = candidate is the query's original
-
-Splits: train (fit the fusion model), val (calibration / thresholds), test (held out).
-Output: runs/fusion_<dataset>/pairs.parquet
+Результат: runs/fusion_<dataset>/pairs.parquet
 """
 
 from __future__ import annotations
@@ -120,7 +113,6 @@ def main() -> None:
             (str(bench.dataset / qp), [str(bench.dataset / p) for p in grp["ref_path"]])
             for qp, grp in frame.groupby("query_path", sort=False)
         ]
-        # Grouping queries by their top-1 reference makes the per-worker reference cache hit.
         order = sorted(range(len(jobs)), key=lambda i: jobs[i][1][0])
         with ProcessPoolExecutor(args.workers) as ex:
             results = list(tqdm(ex.map(_kp_job, [jobs[i] for i in order], chunksize=8), total=len(jobs), desc=f"keypoints {split}"))

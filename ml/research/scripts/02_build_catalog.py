@@ -1,10 +1,10 @@
-"""Merge per-source catalogs (and optional own works) into data/manifests/catalog.parquet.
+"""Об'єднання каталогів джерел (і власних робіт) в один каталог.
 
-    uv run python scripts/02_build_catalog.py                      # all data/raw/*/catalog.parquet
-    uv run python scripts/02_build_catalog.py --custom data/raw/custom
+Запуск:
+    uv run python scripts/02_build_catalog.py
+    uv run python scripts/02_build_catalog.py --custom data/raw/custom    # власні роботи: <художник>/<файл>
 
-Own works go into `--custom` as <artist>/<file>.(jpg|png|webp); only works whose authors agreed
-to their use (chapter 1, table 1.3). An optional <artist>/style.txt sets the style.
+Результат: data/manifests/catalog.parquet
 """
 
 from __future__ import annotations

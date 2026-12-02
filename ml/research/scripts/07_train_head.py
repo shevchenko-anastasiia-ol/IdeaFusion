@@ -1,11 +1,10 @@
-"""Stage 3: train projection heads over frozen SSCD and compare with the baseline.
+"""Навчання проєкційної голови над замороженим SSCD і порівняння з бейзлайном.
 
+Запуск:
     uv run python scripts/07_train_head.py --config configs/head.yaml
+    uv run python scripts/07_train_head.py --seeds 0 1 2 3 4 --out-suffix _5seeds
 
-
-Output in runs/head_<dataset>/:
-    <variant>/seed<k>/head.pt, history.csv, metrics.json
-    summary.md, per_type.csv, false_positives_<best>.png
+Результати: runs/head_<dataset>[суфікс]/ (summary.md, per_type.csv, <варіант>/seed<k>/head.pt, history.csv, metrics.json)
 """
 
 from __future__ import annotations
@@ -72,7 +71,7 @@ def main() -> None:
         cfg["defaults"]["epochs"] = args.epochs
     normalize = cfg.get("normalize", True)
     bench = Benchmark(args.dataset, args.catalog)
-    emb, bg = bench.embed(SSCD(args.sscd_weights))  # cached by 05_eval_baselines.py
+    emb, bg = bench.embed(SSCD(args.sscd_weights))
     val, test = bench.split("val"), bench.split("test")
 
     with np.load(bench.cache_dir / "train_sscd.npz", allow_pickle=False) as z:

@@ -1,3 +1,9 @@
+"""Тести перетворення рядка підключення.
+
+Запуск:
+    py -m uv run pytest tests/test_config.py
+"""
+
 from app.config import to_libpq
 
 

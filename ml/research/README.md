@@ -134,3 +134,32 @@ py -m uv run python scripts/10_export_model.py --version v1
 
 DISC21 і Copydays завантажуються вручну (DISC21 потребує прийняття ліцензії на сайті Meta AI);
 вони знадобляться на етапі 2 для перевірки відтворення SSCD і контролю «забування».
+
+## Етап 6: доповнення за методичкою (скрипти 11–19)
+
+Жоден із цих скриптів не змінює `ml/models/` і сервіс: вони лише читають збережені дані й пишуть у `runs/`.
+
+| Скрипт | Пункт методички | Де виконується | Результат |
+|---|---|---|---|
+| `11_fusion_analysis.py --part all` | крок 7, Е4, Е5 | CPU, хвилина | `runs/analysis_<dataset>/`: чесний ECE (крос-валідація), крива до/після калібрування, bootstrap-інтервали за художниками, абляції «без А1/А3/А4», permutation importance, ваги LR, залежність від K |
+| `12_local_baselines.py --part dhash/orb/kpstats/fragsweep/eval/report` | кроки 2, 6, Е7 | CPU, ~20 хв; `--budget` дозволяє рахувати частинами | `runs/local_<dataset>/`: dHash, ORB проти SIFT, межі для малих фрагментів і пласких робіт |
+| `13_ann_scale.py` | крок 8, Е6 | CPU, ~30 хв, 7 ГБ RAM для 1 млн | `runs/ann_<dataset>/`: HNSW / IVF / IVF-PQ проти точного пошуку на 10 тис. – 1 млн |
+| `14_finetune_sscd.py` | крок 5, Е8 | **GPU** (Colab/Kaggle); `--smoke` — перевірка коду на CPU | `runs/finetune_<dataset>/`: донавчений SSCD (TorchScript), криві, таблиця «з коробки → голова → донавчання» |
+| `15_copydays_eval.py` | Е1, контроль забування | GPU або CPU | `runs/copydays/` |
+| `16_dinov2_e3.py --part embed/baseline/trainviews/head/e3/report` | кроки 3–4, Е3 | `e3` — CPU без torch; решта — GPU бажано | `runs/dinov2_<dataset>/` |
+| `17_style_negatives.py` | крок 1, протокол 2.3 п.5 | CPU; потрібен WikiArt з мітками стилю | `runs/style_negatives_<dataset>/` |
+| `18_experiment_log.py [--mlflow]` | 2.3 п.8, чек-лист 6.2 | CPU | `runs/experiments.csv`, `runs/mlruns/mlflow.db` |
+| `19_report.py` | оформлення | CPU | `ml/report/`: таблиці й рисунки українською, `CHECKLIST.md` |
+| `22_head_sweep.py` | крок 4 | CPU, ~15 хв | `runs/head_sweep_<dataset>/`: τ, margin, розмір виходу голови, 3 seeds |
+| `23_pgvector_bench.py --dsn ...` | крок 8, Е6 | CPU + Postgres з pgvector | `runs/pgvector_<dataset>/`: HNSW і IVFFlat у базі сервісу |
+| `24_k10_lightglue.py --part k10/lightglue/report` | крок 6 | CPU; потрібні картинки; LightGlue — `--with kornia` | `runs/k10_lightglue_<dataset>/`: K = 1–10, LightGlue проти SIFT |
+
+Проєкційна голова на 5 seeds (як у методичці): `py -m uv run python scripts/07_train_head.py --seeds 0 1 2 3 4 --out-suffix _5seeds`.
+
+GPU-кроки зібрано в `notebooks/finetune_sscd_colab.ipynb`; архів для Google Drive створює
+`py -m uv run python scripts/make_colab_bundle.py`. MLflow ставиться лише для однієї команди й не змінює `uv.lock`:
+
+```bash
+py -m uv run --with mlflow python scripts/18_experiment_log.py --mlflow
+py -m uv run --with mlflow mlflow ui --backend-store-uri sqlite:///runs/mlruns/mlflow.db
+```

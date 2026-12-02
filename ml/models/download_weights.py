@@ -1,7 +1,10 @@
-"""Fetch the SSCD weights that are not kept in git, and verify them against the manifest.
+"""Завантаження ваг SSCD, яких немає в git, і перевірка їхніх sha256 за manifest.json.
 
-    python ml/models/download_weights.py            # all versions under ml/models
+Запуск:
+    python ml/models/download_weights.py        # усі версії в ml/models
     python ml/models/download_weights.py v1
+
+Результат: ml/models/<версія>/<ваги SSCD>
 """
 
 from __future__ import annotations

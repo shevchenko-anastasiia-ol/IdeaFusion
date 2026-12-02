@@ -1,3 +1,5 @@
+"""Спільні фікстури тестів: тестові картини, Postgres у Docker, сховища, детектор."""
+
 from __future__ import annotations
 
 import io
@@ -17,8 +19,6 @@ DATA = Path(__file__).resolve().parent / "data"
 
 
 def artwork(i: int) -> Image.Image:
-    """Real public-domain artworks by different artists (see data/SOURCES.json). Synthetic
-    shapes are a poor test: SSCD finds all flat-colour drawings alike."""
     return Image.open(DATA / f"work{i}.jpg").convert("RGB")
 
 
@@ -33,7 +33,6 @@ PG_IMAGE = "pgvector/pgvector:pg17-trixie"
 
 @pytest.fixture(scope="session")
 def pg_conninfo():
-    """A throwaway Postgres with pgvector in Docker, shared by the session."""
     if shutil.which("docker") is None or subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
         pytest.skip("Docker is not available")
     run = subprocess.run(
@@ -74,7 +73,6 @@ def pg_store(pg_conninfo):
 
 @pytest.fixture(params=["memory", "postgres"])
 def store(request):
-    """Every store test and API test runs against both backends of the same contract."""
     from app.store import MemoryStore
 
     if request.param == "memory":

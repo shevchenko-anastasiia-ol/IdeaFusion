@@ -1,15 +1,9 @@
-"""Stage 5: export the deployable model to ml/models/<version>/ for the service.
+"""Експорт моделі для сервісу.
 
+Запуск:
     uv run python scripts/10_export_model.py --version v1
 
-Writes:
-    sscd_disc_mixup.torchscript.pt   copied weights (git-ignored; ml/models/download_weights.py fetches them)
-    background_sscd.npy              background set for SSCD score normalisation
-    background_clip.npy              only if the fusion model uses CLIP features
-    fusion_model.joblib              calibrated fusion model (copydet.fusion.FusionModel)
-    thresholds.json                  risk zones, match-type rules, number of candidates
-    manifest.json                    version, data, sha256 of every file, test metrics
-    MODEL_CARD.md                    what the model is, how it was evaluated, its limits
+Результати: ml/models/<версія>/ (ваги, фон, fusion_model.joblib, thresholds.json, manifest.json, MODEL_CARD.md)
 """
 
 from __future__ import annotations

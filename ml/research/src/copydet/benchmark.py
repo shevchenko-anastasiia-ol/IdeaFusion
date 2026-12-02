@@ -1,7 +1,4 @@
-"""The benchmark around a built dataset: which images form the index and the queries of each
-split, the background set for score normalisation, and running `evaluation.evaluate` on any
-embeddings. Baselines and trained heads go through this same code path.
-"""
+"""Індекс і запити кожного спліта, фоновий набір, запуск оцінювання на будь-яких векторах."""
 
 from __future__ import annotations
 
@@ -17,8 +14,6 @@ from copydet.evaluation import Retrieval, evaluate, normalize_with_background, s
 
 
 def collage_backgrounds(queries: pd.DataFrame) -> set[str]:
-    """Distractors pasted under a collage. A collage really contains a copy of its background,
-    so matching it is not an error; they are kept out of that split's index instead."""
     collages = queries.loc[queries["aug_type"] == "collage", "params"].dropna()
     return {json.loads(p)["background"] for p in collages}
 
@@ -27,8 +22,8 @@ def collage_backgrounds(queries: pd.DataFrame) -> set[str]:
 class SplitView:
     queries: pd.DataFrame
     refs: pd.DataFrame
-    gt: np.ndarray  # index into refs of each query's original, -1 for negatives
-    query_rows: np.ndarray  # rows of Benchmark.image_keys
+    gt: np.ndarray
+    query_rows: np.ndarray
     ref_rows: np.ndarray
 
 
@@ -45,7 +40,6 @@ class Benchmark:
         self.originals = pd.read_parquet(self.dataset / "originals.parquet")
         queries = pd.read_parquet(self.dataset / "queries.parquet")
         self.distractors = pd.read_parquet(self.dataset / "distractors.parquet")
-        # Hard negatives keep their catalog image_id as query_id, so this covers them too.
         self.used_ids = set(self.originals["image_id"]) | set(queries["query_id"]) | set(self.distractors["image_id"])
         self.all_queries = queries[queries["split"].isin(splits)].reset_index(drop=True)
         cat = pd.read_parquet(catalog)

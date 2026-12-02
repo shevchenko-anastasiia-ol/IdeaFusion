@@ -1,11 +1,9 @@
-"""Latency of one copy check on CPU (requirement B3: seconds, with 100k+ published works).
+"""Час однієї перевірки на CPU по етапах і точний пошук на 100 тис. векторів.
 
+Запуск:
     py -m uv run python benchmarks/latency.py --queries 60
 
-Index: the test-split originals and distractors from the research cache (no recomputation).
-Queries: test queries of every modification type and hard negatives. The deployed detector
-is timed stage by stage. The exact (brute-force) vector search is also timed on 100k random
-vectors, as an upper bound for pgvector's HNSW index, which is approximate and faster.
+Результат: вивід у консоль (зведення — benchmarks/latency.md)
 """
 
 from __future__ import annotations

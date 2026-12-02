@@ -1,1 +1,1 @@
-"""IdeaFusion image copy detection service."""
+"""Сервіс пошуку копій зображень IdeaFusion."""

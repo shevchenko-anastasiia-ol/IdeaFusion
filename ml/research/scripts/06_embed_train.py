@@ -1,19 +1,9 @@
-"""Stage 3, data: SSCD embeddings of training images and their modifications.
+"""Вектори SSCD навчальних зображень та їхніх модифікацій для навчання проєкційної голови.
 
+Запуск:
     uv run python scripts/06_embed_train.py --dataset data/processed/artbench_v1
 
-For every training image: one clean view + `--views` modified views (trainable types only,
-never collage/screenshot), all embedded with frozen SSCD. The head is then trained on these
-vectors in minutes, without touching images again.
-
-Training pool (no leakage into val/test, section 1.4.3):
-* train originals and train hard negatives of the dataset;
-* up to `--extra` more catalog works by artists that are not in val/test, excluding the
-  distractors and the background set used for score normalisation.
-
-Output: data/embeddings/<dataset>/train_sscd.npz with
-    emb (N, 1 + views, 512) float32, image_id (N,), artist (N,), origin (N,), aug_types (N, 1 + views)
-Progress is checkpointed, so an interrupted run resumes.
+Результат: data/embeddings/<dataset>/train_sscd.npz
 """
 
 from __future__ import annotations
@@ -51,7 +41,6 @@ def training_pool(bench: Benchmark, catalog: pd.DataFrame, extra: int, max_per_a
 
     excluded = bench.used_ids | set(bench.background["image_id"])
     cand = catalog[~catalog["image_id"].isin(excluded) & ~catalog["artist"].isin(eval_artists)]
-    # Several works per artist, so same-artist hard negatives appear in training batches.
     cand = cand.sample(frac=1.0, random_state=seed).groupby("artist").head(max_per_artist)
     cand = cand[cand.groupby("artist")["image_id"].transform("size") >= 2]
     cand = cand.sample(frac=1.0, random_state=seed).head(extra)

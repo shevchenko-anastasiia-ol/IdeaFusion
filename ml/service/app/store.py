@@ -1,12 +1,4 @@
-"""Index of published images and the moderation log of copy checks.
-
-`PgStore` keeps everything in the service's own Postgres database with pgvector (HNSW index
-on the SSCD vectors); `MemoryStore` is the same contract in memory, for tests and local runs.
-
-Composite authorship (chapter 1, section 1.1.4): one row per media item, whatever number of
-portfolios a team post appears in; searches exclude the author's own works and those of the
-given teams.
-"""
+"""Індекс опублікованих зображень і журнал перевірок: Postgres + pgvector або пам'ять."""
 
 from __future__ import annotations
 
@@ -54,7 +46,7 @@ class CheckRecord:
     matched_post_id: int | None
     result: dict
     id: int | None = None
-    status: str = "open"  # open | confirmed_copy | dismissed
+    status: str = "open"
     decided_by: str | None = None
     decided_at: datetime | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -187,8 +179,6 @@ _CHECK_COLS = ("id, media_id, post_id, owner_user_id, team_id, bucket, object_na
 
 
 def ensure_database(conninfo: str) -> None:
-    """Create the service's database when it does not exist yet. Aspire's AddDatabase only
-    declares it, so on a fresh (or older) Postgres volume the first start has to create it."""
     import psycopg
     from psycopg import sql
     from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -205,7 +195,7 @@ def ensure_database(conninfo: str) -> None:
         try:
             conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
         except psycopg.errors.DuplicateDatabase:
-            pass  # another replica created it in the meantime
+            pass
 
 
 class PgStore:
@@ -246,7 +236,6 @@ class PgStore:
             return conn.execute("DELETE FROM image_fingerprint").rowcount
 
     def search(self, embedding, k, exclude_users=(), exclude_teams=()) -> list[Candidate]:
-        # Vectors are L2-normalised, so the inner product is the cosine similarity.
         with self.pool.connection() as conn:
             rows = conn.execute(
                 f"SELECT {_FP_COLS}, (embedding <#> %s) * -1 AS sim FROM image_fingerprint "
@@ -307,15 +296,12 @@ class PgStore:
 
 
 def _vec(value) -> np.ndarray:
-    """pgvector's psycopg adapter returns its own Vector type, not a numpy array."""
     if hasattr(value, "to_numpy"):
         value = value.to_numpy()
     return np.asarray(value, dtype=np.float32)
 
 
 def _same_pair(existing: CheckRecord, new: CheckRecord) -> bool:
-    """A re-check of the same upload against the same work (e.g. a repeated index rebuild)
-    must not put a second card in the moderation queue, nor reopen one a moderator decided."""
     return (
         new.media_id is not None
         and existing.media_id == new.media_id

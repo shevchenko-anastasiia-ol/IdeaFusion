@@ -1,5 +1,8 @@
-"""End-to-end API behaviour with the real model and fake MinIO, on both index backends
-(in memory, and Postgres + pgvector in Docker)."""
+"""Тести HTTP API зі справжньою моделлю на обох сховищах.
+
+Запуск:
+    py -m uv run pytest tests/test_api.py
+"""
 
 from __future__ import annotations
 
@@ -57,7 +60,7 @@ def test_own_and_team_works_are_excluded(client):
 
 
 def test_unrelated_image_is_green(client):
-    assert _check(client, artwork(7))["zone"] == "green"  # work 7 is not in the index
+    assert _check(client, artwork(7))["zone"] == "green"
 
 
 def test_check_by_minio_object(client):
@@ -83,7 +86,7 @@ def test_moderation_queue_and_explanation(client):
     assert png.status_code == 200 and png.content[:4] == b"\x89PNG"
     decided = client.post(f"/v1/checks/{check_id}/decision", json={"decision": "dismissed", "moderator": "mod"}).json()
     assert decided["status"] == "dismissed"
-    assert client.get("/v1/checks").json() == []  # default filter: open only
+    assert client.get("/v1/checks").json() == []
 
 
 def test_bad_requests(client):

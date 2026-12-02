@@ -1,1 +1,1 @@
-"""Shared code for image copy detection (research + service)."""
+"""Спільний код пошуку копій для досліджень і сервісу."""

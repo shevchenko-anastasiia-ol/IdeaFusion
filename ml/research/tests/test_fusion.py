@@ -1,3 +1,9 @@
+"""Тести моделі злиття, калібрування і зон.
+
+Запуск:
+    uv run pytest tests/test_fusion.py
+"""
+
 import numpy as np
 import pandas as pd
 import pytest

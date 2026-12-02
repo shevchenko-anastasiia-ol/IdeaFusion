@@ -1,3 +1,9 @@
+"""Тести проєкційної голови і семплерів.
+
+Запуск:
+    uv run pytest tests/test_head.py
+"""
+
 import numpy as np
 import torch
 
@@ -30,15 +36,13 @@ def test_artist_sampler_groups_artists_and_never_repeats():
     batches = list(sampler)
     seen = np.concatenate(batches)
     assert len(seen) == len(set(seen))
-    assert 8 not in seen  # the only work of artist "c" has no same-artist partner
+    assert 8 not in seen
     for b in batches:
         _, counts = np.unique(artists[b], return_counts=True)
         assert counts.max() >= 1 and len(b) >= 2
 
 
 def test_training_separates_hard_negatives():
-    """Two 'artists' whose works share a strong common direction (a frame/series): the head
-    must learn to tell works apart while keeping each work's views together."""
     rng = np.random.default_rng(0)
     n_art, per, views, dim = 6, 6, 4, 32
     style = rng.normal(size=(n_art, dim)) * 3

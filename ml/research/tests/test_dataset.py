@@ -1,4 +1,8 @@
-"""End-to-end dataset build on a synthetic catalog (no downloads needed)."""
+"""Тести побудови датасету на синтетичному каталозі.
+
+Запуск:
+    uv run pytest tests/test_dataset.py
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,6 @@ from copydet.dataset import DatasetConfig, build, select
 
 
 def _artwork(rng: np.random.Generator, size=(200, 160)) -> Image.Image:
-    """Random shapes on a random background: distinct pHash per image, some keypoints."""
     img = Image.new("RGB", size, tuple(int(c) for c in rng.integers(0, 256, 3)))
     draw = ImageDraw.Draw(img)
     for _ in range(12):
@@ -75,7 +78,7 @@ def test_selection_splits_by_artist(catalog, tmp_path):
 
 
 def test_build_end_to_end(catalog, tmp_path):
-    cfg = _cfg(tmp_path, workers=2)  # exercises the process pool on Windows too
+    cfg = _cfg(tmp_path, workers=2)
     summary = build(cfg, catalog)
     out = Path(cfg.output_dir)
     originals = pd.read_parquet(out / "originals.parquet")

@@ -1,4 +1,4 @@
-"""Where images come from: MinIO (the platform's media store) or, in tests, a dict."""
+"""Джерела зображень: MinIO або словник (у тестах)."""
 
 from __future__ import annotations
 

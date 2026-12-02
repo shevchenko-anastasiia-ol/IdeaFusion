@@ -1,8 +1,4 @@
-"""The copy-detection pipeline as deployed: descriptor -> candidates -> pair features -> fusion.
-
-Pair features are computed exactly as in research/scripts/08_pair_features.py, the data the
-fusion model was fitted on; `tests/test_parity.py` checks this against the research code.
-"""
+"""Розгорнутий конвеєр: дескриптор -> кандидати -> ознаки пар -> злиття, і картинка пояснення."""
 
 from __future__ import annotations
 
@@ -64,7 +60,6 @@ class CopyDetector:
             self.clip = CLIP()
             self.clip_background = np.load(self.model_dir / "background_clip.npy")
 
-    # -- per-image -------------------------------------------------------------------
 
     def analyze(self, image: Image.Image) -> QueryAnalysis:
         emb = self.sscd.embed_images([image])[0]
@@ -78,7 +73,6 @@ class CopyDetector:
     def fingerprint(self, qa: QueryAnalysis, **meta) -> Fingerprint:
         return Fingerprint(phash=qa.phash, phash_mirror=qa.phash_mirror, embedding=qa.embedding, clip=qa.clip, **meta)
 
-    # -- matching --------------------------------------------------------------------
 
     def score(
         self,
@@ -86,7 +80,6 @@ class CopyDetector:
         candidates: Sequence[Candidate],
         load_reference: Callable[[Candidate], Image.Image],
     ) -> tuple[list[dict], dict]:
-        """Fused, calibrated matches for the candidates (sorted by P(copy)) and timings in ms."""
         timings = {}
         if not candidates:
             return [], timings
@@ -164,11 +157,7 @@ def _scaled_size(img: Image.Image) -> tuple[float, float]:
 
 
 def _regions(kp: dict, query: Image.Image, ref: Image.Image) -> dict:
-    """Where the match is: the upload's outline inside the reference and the reference's
-    outline inside the upload, as polygons in [0, 1] image coordinates."""
     model = kp.get("_model")
-    # RANSAC can return a degenerate transform (scale ~ 0) on a handful of points; it describes
-    # no region, and it cannot be inverted.
     if model is None or kp.get("kp_inliers", 0) < 4 or abs(np.linalg.det(model[:, :2])) < 1e-6:
         return {"query_region": None, "reference_region": None}
     qw, qh = _scaled_size(query)
@@ -179,14 +168,12 @@ def _regions(kp: dict, query: Image.Image, ref: Image.Image) -> dict:
     r_corners = np.array([[0, 0, 1], [rw, 0, 1], [rw, rh, 1], [0, rh, 1]], float)
     in_query = (np.linalg.inv(A) @ r_corners.T).T[:, :2] / [qw, qh]
     if kp.get("kp_mirrored"):
-        in_query[:, 0] = 1 - in_query[:, 0]  # matched on the mirrored upload
+        in_query[:, 0] = 1 - in_query[:, 0]
     clip01 = lambda pts: np.clip(pts, 0, 1).round(4).tolist()
     return {"query_region": clip01(in_query), "reference_region": clip01(in_ref)}
 
 
 def render_explanation(query: Image.Image, ref: Image.Image, match: dict | None = None) -> bytes:
-    """Side-by-side PNG: the upload and the matched work, inlier correspondences in green,
-    the matched area outlined. This is what the author and the moderator are shown."""
     qa = K.extract_with_mirror(query)
     kp = K.match(qa, K.extract(ref), with_points=True)
     qs, rs = query.resize(_scaled_size(query)), ref.resize(_scaled_size(ref))

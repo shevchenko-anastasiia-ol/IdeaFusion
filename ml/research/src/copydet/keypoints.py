@@ -1,14 +1,4 @@
-"""Local features with geometric verification (chapter 1, section 1.2.2): SIFT + RANSAC.
-
-Runs only on the few candidates the descriptor retrieved. Besides the inlier count it reports
-*where* the inliers are, because on artworks the dangerous false match is a shared frame or
-page layout: two portraits from one engraved series match perfectly along the ornamental
-border under the identity transform, while the centres (the actual work) do not match at all.
-Coverage is measured on an 8x8 grid (fraction of cells holding an inlier), separately for the
-inner 4x4 cells.
-
-The query is matched as is and mirrored (SIFT is not mirror-invariant); the better wins.
-"""
+"""Ключові точки SIFT + RANSAC: кількість збігів, їхнє покриття (зокрема центру), масштаб."""
 
 from __future__ import annotations
 
@@ -18,20 +8,18 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-SIDE = 512  # images are rescaled (also up) so the longer side has this many pixels
+SIDE = 512
 GRID = 8
 RATIO = 0.75
 RANSAC_PX = 6.0
-# Plausible scale of the query->reference similarity transform after both images are
-# rescaled to SIDE: a 30x shrink or blow-up is not a copy, it is a degenerate fit.
 MIN_SCALE, MAX_SCALE = 0.1, 10.0
 
 
 @dataclass
 class Features:
-    pts: np.ndarray  # (N, 2) float32 pixel coords in the rescaled image
-    desc: np.ndarray  # (N, 128) float32
-    size: tuple[int, int]  # rescaled (width, height)
+    pts: np.ndarray
+    desc: np.ndarray
+    size: tuple[int, int]
 
 
 _SIFT = None
@@ -98,9 +86,6 @@ def _match_one(q: Features, r: Features, with_points: bool) -> dict:
         return out
     scale = float(np.hypot(model[0, 0], model[1, 0]))
     if not MIN_SCALE <= scale <= MAX_SCALE:
-        # Degenerate fit: everything collapses onto (or explodes from) one spot, so any match
-        # landing near it counts as an "inlier". On the dataset a third of the pairs with >= 4
-        # inliers were such fits, almost all of them non-copies; real copies stay in 0.34..4.2.
         return out
     inl = mask.ravel().astype(bool)
     q_cov, _ = _coverage(src[inl], q.size)
@@ -119,7 +104,6 @@ def _match_one(q: Features, r: Features, with_points: bool) -> dict:
 
 
 def match(query: tuple[Features, Features], ref: Features, with_points: bool = False) -> dict:
-    """Best of matching the query as is and mirrored against the reference."""
     plain = _match_one(query[0], ref, with_points)
     mirrored = _match_one(query[1], ref, with_points)
     if mirrored["kp_inliers"] > plain["kp_inliers"]:

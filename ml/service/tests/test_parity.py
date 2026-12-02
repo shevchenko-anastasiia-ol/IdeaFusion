@@ -1,8 +1,7 @@
-"""The service must compute the same pair features and P(copy) the model was evaluated on.
+"""Сервіс рахує ті самі ознаки й P(copy), що й дослідницький код.
 
-Takes a few test queries from research/runs/fusion_<dataset>/pairs.parquet, rebuilds their
-candidate lists from the research embedding cache, scores them with the service detector and
-compares with the research numbers. Skipped when the research data is not on this machine.
+Запуск:
+    py -m uv run pytest tests/test_parity.py
 """
 
 from __future__ import annotations

@@ -1,12 +1,4 @@
-"""Image descriptors used by the pipeline (chapter 1, section 1.2) with an on-disk cache.
-
-* `PHash`  - 64-bit perceptual hash of the image and of its mirror (stored as two int64 columns)
-* `SSCD`   - copy-detection descriptor (Pizzi et al., CVPR 2022), 512-d, L2-normalised
-* `CLIP`   - semantic embedding (open_clip), L2-normalised; a baseline and an informational signal
-
-Every descriptor maps a list of image files to an (N, D) array. `embed_cached` computes only
-the files missing from the cache, so re-running an evaluation is cheap.
-"""
+"""Дескриптори зображень (pHash, SSCD, CLIP) з кешем на диску."""
 
 from __future__ import annotations
 
@@ -41,8 +33,6 @@ class PHash:
 
 
 class SSCD:
-    """TorchScript SSCD. `small_288` resizes the shorter side to 288 keeping the aspect ratio,
-    as in the authors' evaluation; it needs batch size 1 because sizes differ."""
 
     dtype = "float32"
 
@@ -68,7 +58,6 @@ class SSCD:
         return out
 
     def embed_images(self, images: Sequence) -> np.ndarray:
-        """Embed in-memory PIL images (one forward each: sizes differ under small_288)."""
         out = np.empty((len(images), 512), dtype=np.float32)
         with self._torch.inference_mode():
             for i, img in enumerate(images):
@@ -107,11 +96,6 @@ def _l2(x: np.ndarray) -> np.ndarray:
 
 
 def embed_cached(desc: Descriptor, keys: Sequence[str], paths: Sequence[Path], cache_dir: Path) -> np.ndarray:
-    """Embeddings for `paths`, cached under `cache_dir/<desc.name>.npz` by `keys`.
-
-    Keys must identify the image content (dataset-relative path or catalog id), not the
-    absolute location, so the cache survives moving the data folder.
-    """
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"{desc.name}.npz"
     meta_file = cache_dir / f"{desc.name}.json"

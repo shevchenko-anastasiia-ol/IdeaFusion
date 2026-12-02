@@ -1,19 +1,4 @@
-"""Stage 4: fusing the pipeline's signals into one calibrated decision (chapter 1, req. B5).
-
-Raw scores of different methods are not comparable (0.8 means different things for SSCD and
-CLIP), so a model maps the pair features of a (query, candidate) pair to P(copy):
-
-1. a classifier is fitted on train pairs (logistic regression - interpretable - or gradient
-   boosting);
-2. its output is calibrated with isotonic regression on val pairs, so P(copy) = 0.9 means that
-   about 90% of such pairs really are copies;
-3. thresholds for the risk zones are set on val by the false-accusation rate on hard negatives.
-
-The output for a query is its best candidate's probability, a match type (exact copy,
-modified copy, fragment, partial: the work is only part of the upload, or similar
-composition) and a risk zone. There are no automatic sanctions: the zone tells the author and
-the moderator how much attention a match deserves.
-"""
+"""Модель злиття сигналів пари в каліброване P(copy), тип збігу і зону ризику."""
 
 from __future__ import annotations
 
@@ -38,9 +23,8 @@ FEATURE_SETS: dict[str, list[str]] = {
     "full": ["sscd_raw", "sscd_norm", "sscd_gap", "rank", "phash_dist", *KP, "clip_raw", "clip_norm"],
 }
 
-EXACT_HAMMING = 8  # pHash distance of a re-upload / recompression (section 1.2.1)
+EXACT_HAMMING = 8
 MIN_INLIERS = 15
-# Fixed a priori from what the zones mean, not tuned on data (see FusionModel.set_zones).
 RED_FLOOR = 0.5
 YELLOW_FLOOR = 0.1
 
@@ -81,8 +65,6 @@ class FusionModel:
         p = self.raw(pairs)
         if self.calibrator is None:
             return p
-        # Isotonic output is a step function: ties among the top pairs would make ranking
-        # arbitrary, so the raw score breaks them without changing the calibrated value much.
         return np.minimum(self.calibrator.predict(p) + 1e-6 * p, 1.0)
 
     def set_zones(
@@ -93,13 +75,6 @@ class FusionModel:
         red_floor: float = RED_FLOOR,
         yellow_floor: float = YELLOW_FLOOR,
     ) -> None:
-        """Thresholds on the query score: red = at most `red_fpr` of hard negatives reach it
-        (a confident match), yellow = at most `yellow_fpr` (worth a moderator's look).
-
-        The floors keep the zones meaningful to a person: a calibrated model squeezes most
-        honest works to P = 0, so the FPR rule alone can put "red" at P = 0.1, and telling an
-        author "likely copy, 10%" is misleading. Red needs a copy to be more likely than not.
-        """
         s, neg = val_queries["p_copy"].to_numpy(), val_queries["is_negative"].to_numpy()
         self.thresholds = {
             "red": max(_threshold_at_fpr(s, neg, red_fpr), red_floor),
@@ -108,7 +83,6 @@ class FusionModel:
 
 
 def query_table(pairs: pd.DataFrame, p: np.ndarray) -> pd.DataFrame:
-    """One row per query: its best candidate by P(copy), plus that pair's features."""
     pairs = pairs.assign(p_copy=p)
     best = pairs.sort_values(["query_id", "p_copy"], ascending=[True, False]).groupby("query_id", sort=False).head(1)
     any_label = pairs.groupby("query_id")["label"].any().rename("original_in_candidates")
@@ -116,8 +90,6 @@ def query_table(pairs: pd.DataFrame, p: np.ndarray) -> pd.DataFrame:
 
 
 def as_retrieval(pairs: pd.DataFrame, p: np.ndarray) -> tuple[Retrieval, np.ndarray, pd.DataFrame]:
-    """Re-rank each query's candidates by P(copy) in the shape `evaluation.evaluate` expects:
-    reference index 0 = the correct candidate, 1.. = wrong ones; gt = 0 or -1 (negatives)."""
     pairs = pairs.assign(p_copy=p).sort_values(["query_id", "p_copy"], ascending=[True, False])
     groups = pairs.groupby("query_id", sort=False)
     k = int(groups.size().max())
@@ -143,17 +115,14 @@ def evaluate_pairs(pairs: pd.DataFrame, p: np.ndarray, transfer_thresholds: dict
 
 
 def match_type(row: pd.Series, thresholds: dict, clip_similar: float) -> str:
-    """Kind of match for the top candidate, from the signals that explain it."""
     if row["p_copy"] < thresholds["yellow"]:
         return "similar_composition" if row["clip_norm"] >= clip_similar else "none"
     if row["phash_dist"] <= EXACT_HAMMING:
         return "exact"
-    # Both images are rescaled to the same longer side before matching, so the scale of the
-    # fitted similarity transform tells how much of each image the other one covers.
     if row["kp_inliers"] >= MIN_INLIERS and row["kp_scale"] > 1.5:
-        return "partial"  # the work is a small part of the upload: collage, screenshot
+        return "partial"
     if row["kp_inliers"] >= MIN_INLIERS and 0 < row["kp_scale"] < 0.6:
-        return "fragment"  # the upload is a blown-up piece of the work
+        return "fragment"
     return "modified"
 
 

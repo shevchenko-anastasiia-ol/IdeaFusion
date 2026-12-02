@@ -1,6 +1,9 @@
-"""Grid of originals with all their modifications, plus hard negatives (for eyeballing and the report).
+"""Сітка оригіналів з усіма модифікаціями та складними негативами для перегляду.
 
+Запуск:
     uv run python scripts/04_preview_dataset.py data/processed/artbench_v1 --rows 6
+
+Результат: runs/<dataset>_preview.png
 """
 
 from __future__ import annotations

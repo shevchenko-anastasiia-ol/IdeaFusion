@@ -1,26 +1,4 @@
-"""Evaluation protocol for copy detection (chapter 1, section 1.4.2).
-
-Setup: every query is searched against an index of references (originals of the split plus
-distractors). A positive query has exactly one correct reference (its original); a negative
-query (hard negative) has none, so any match above the decision threshold is a false accusation.
-
-Metrics
-* micro AP (muAP): DISC21's official metric. All (query, reference, score) predictions of all
-  queries are ranked together; it rewards scores that are comparable *across* queries.
-* Top-1 accuracy per modification type: pure retrieval quality, no threshold.
-* Operating points on the top-1 prediction of each query:
-    - `p99`: the lowest threshold with precision >= 0.99 (a wrong top-1 match or any negative
-      above the threshold is a false positive); reports recall overall and per modification type,
-      and the false-match rate on hard negatives per kind;
-    - `r80`: the threshold where 80% of positives are found; how many hard negatives fire there;
-    - `fpr1`: the threshold where at most 1% of hard negatives fire; the recall there is the
-      main number for the platform, since accusing an honest author is worse than a miss.
-      (`p99` depends on the positive/negative ratio: with 10x more positives it tolerates
-      ~10% of negatives firing, so it understates false accusations.)
-  For the test split the threshold is also taken from val and transferred, which is what a
-  deployed system does (pitfall "thresholds tuned on the test images", section 1.4.3).
-* ROC-AUC of top-1 scores: correctly matched copies vs hard negatives.
-"""
+"""Протокол оцінювання: μAP, топ-1, робочі точки (точність 0,99, повнота 80%, ≤1% хибних), AUC."""
 
 from __future__ import annotations
 
@@ -36,8 +14,8 @@ from copydet.hashing import hamming_matrix
 
 @dataclass
 class Retrieval:
-    ref_idx: np.ndarray  # (n_queries, k) indices into the reference list
-    scores: np.ndarray  # (n_queries, k) higher = more similar, sorted descending per row
+    ref_idx: np.ndarray
+    scores: np.ndarray
 
 
 def _topk(sim: np.ndarray, k: int) -> Retrieval:
@@ -54,23 +32,17 @@ def search_cosine(queries: np.ndarray, refs: np.ndarray, k: int = 10, block: int
 
 
 def search_phash(queries: np.ndarray, refs: np.ndarray, k: int = 10) -> Retrieval:
-    """`queries`/`refs` are (N, 2) int64: [hash, hash_of_mirror]. Score = -Hamming distance,
-    the smaller of query-vs-reference and query-vs-mirrored-reference."""
     dist = np.minimum(hamming_matrix(queries[:, 0], refs[:, 0]), hamming_matrix(queries[:, 0], refs[:, 1]))
     return _topk(-dist.astype(np.float32), k)
 
 
 def normalize_with_background(retr: Retrieval, queries: np.ndarray, background: np.ndarray, k_bg: int = 1, beta: float = 1.0) -> Retrieval:
-    """SSCD score normalisation: subtract the similarity to the query's k-th nearest
-    background image. The ranking per query is unchanged; scores become comparable across
-    queries, so images that are close to everything stop producing confident matches."""
     sim_bg = queries @ background.T
     kth = -np.partition(-sim_bg, k_bg - 1, axis=1)[:, k_bg - 1]
     return Retrieval(retr.ref_idx, retr.scores - beta * kth[:, None])
 
 
 def micro_ap(retr: Retrieval, gt: np.ndarray) -> float:
-    """`gt[i]` is the reference index of query i's original, or -1 for negative queries."""
     n_gt = int((gt >= 0).sum())
     correct = (retr.ref_idx == gt[:, None]).ravel()
     order = np.argsort(-retr.scores.ravel(), kind="stable")
@@ -80,24 +52,20 @@ def micro_ap(retr: Retrieval, gt: np.ndarray) -> float:
 
 
 def _threshold_at_precision(score: np.ndarray, correct: np.ndarray, target: float) -> float:
-    """Lowest threshold t such that precision of {score >= t} is >= target (ties included)."""
     order = np.argsort(-score, kind="stable")
     s_sorted, tp_cum = score[order], np.cumsum(correct[order])
     thresholds = np.unique(s_sorted)[::-1]
     n_at = np.searchsorted(-s_sorted, -thresholds, side="right")
     precision = tp_cum[n_at - 1] / n_at
     ok = np.nonzero(precision >= target)[0]
-    # The point with the highest recall that still meets the precision target.
     return float(thresholds[ok.max()]) if len(ok) else math.inf
 
 
 def _threshold_at_fpr(score: np.ndarray, is_negative: np.ndarray, target: float) -> float:
-    """Lowest threshold at which at most `target` of the hard negatives fire."""
     neg = np.sort(score[is_negative])[::-1]
     allowed = math.floor(target * len(neg))
-    if allowed >= len(neg):  # also covers "no negatives"
+    if allowed >= len(neg):
         return -math.inf
-    # Just above the first negative that must not fire.
     return float(np.nextafter(neg[allowed], np.inf))
 
 
@@ -113,7 +81,6 @@ def _mean_by(values: np.ndarray, queries: pd.DataFrame, mask: np.ndarray, column
 
 def _report_at(threshold: float, score, correct, queries: pd.DataFrame) -> dict:
     if threshold == -math.inf:
-        # The target recall is unreachable: there is no operating point to report.
         nan = float("nan")
         return {"threshold": None, "precision": nan, "recall": nan, "wrong_match_rate": nan,
                 "recall_by_type": {}, "hard_negative_fpr": {}}
@@ -135,12 +102,10 @@ def _report_at(threshold: float, score, correct, queries: pd.DataFrame) -> dict:
 
 
 def evaluate(retr: Retrieval, gt: np.ndarray, queries: pd.DataFrame, transfer_thresholds: dict | None = None) -> dict:
-    """Full metric set for one method on one split. `queries` rows align with `retr`/`gt` and
-    carry `is_negative`, `negative_kind`, `aug_type`."""
     queries = queries.reset_index(drop=True)
     is_pos = gt >= 0
     score = retr.scores[:, 0]
-    correct = retr.ref_idx[:, 0] == gt  # always False for negatives (gt = -1)
+    correct = retr.ref_idx[:, 0] == gt
 
     top1_by_type = _mean_by(correct.astype(float), queries, is_pos, "aug_type")
     neg = queries["is_negative"].to_numpy()
@@ -153,7 +118,6 @@ def evaluate(retr: Retrieval, gt: np.ndarray, queries: pd.DataFrame, transfer_th
     thresholds = {
         "p99": _threshold_at_precision(score, correct, 0.99),
         "r80": _threshold_at_recall(score, correct, is_pos, 0.80),
-        # The platform's main operating point: at most 1% of honest same-artist works accused.
         "fpr1": _threshold_at_fpr(score, neg, 0.01) if neg.any() else -math.inf,
     }
     result = {

@@ -1,16 +1,9 @@
-"""Stage 4: fuse signals, calibrate, and evaluate the whole pipeline on test.
+"""Модель злиття сигналів, калібрування, зони ризику й оцінка всієї системи на test.
 
+Запуск:
     uv run python scripts/09_fusion.py --dataset data/processed/artbench_v1
 
-Needs runs/fusion_<dataset>/pairs.parquet from 08_pair_features.py. Fusion models are fitted
-on train pairs, calibrated (isotonic) and thresholded on val, and evaluated on test.
-
-Ablation: SSCD alone -> + pHash -> + keypoints -> + CLIP, each as logistic regression and as
-gradient boosting, plus the raw SSCD+norm score without any model. The model with the best
-val score is the one that would be deployed; its artefacts are saved for the service.
-
-Output in runs/fusion_<dataset>/:
-    summary.md, reliability.png, explanations.png, fusion_model.joblib, thresholds.json
+Результати: runs/fusion_<dataset>/ (summary.md, metrics.json, fusion_model.joblib, thresholds.json, reliability.png, explanations.png)
 """
 
 from __future__ import annotations
@@ -72,7 +65,6 @@ def main() -> None:
     print(f"pairs: train {len(train)}, val {len(val)}, test {len(test)}")
 
     results, models = {}, {}
-    # Reference: the chosen descriptor's own score, no fusion model.
     r_val = evaluate_pairs(val, val["sscd_norm"].to_numpy())
     results["sscd+norm (no model)"] = {"val": r_val, "test": evaluate_pairs(test, test["sscd_norm"].to_numpy(), thresholds_of(r_val))}
     for kind in ("lr", "gbm"):
@@ -85,8 +77,6 @@ def main() -> None:
             print(f"{key:24s} val {val_score(r_val):.4f}  test R@FPR1% {op(r_test, 'fpr1')['recall']:.3f} "
                   f"(FPR {op(r_test, 'fpr1')['hard_negative_fpr'].get('all', float('nan')):.3f}) muAP {r_test['muap']:.3f}")
 
-    # Among models within noise of the best val score, deploy the one with fewest features:
-    # CLIP, for instance, costs a 600 MB model and ~40 ms per image.
     top = max(val_score(results[k]["val"]) for k in models)
     close = [k for k in models if val_score(results[k]["val"]) >= top - SELECTION_TOLERANCE]
     best_key = min(close, key=lambda k: (len(models[k].features), -val_score(results[k]["val"])))
@@ -203,15 +193,14 @@ def plot_reliability(rel_val: pd.DataFrame, rel_test: pd.DataFrame, ece_val: flo
 
 
 def save_explanations(q: pd.DataFrame, ds: Path, out: Path) -> None:
-    """What an author/moderator would see: query, matched work, inlier correspondences."""
     picks = []
     for group in ("fragment", "collage", "screenshot", "hflip", "watermark"):
         g = q[(q["group"] == group) & q["label"]].sort_values("p_copy", ascending=False)
         if len(g):
-            picks.append(g.iloc[len(g) // 2])  # a typical case, not the easiest one
+            picks.append(g.iloc[len(g) // 2])
     negs = q[q["is_negative"]].sort_values("kp_inliers", ascending=False)
     if len(negs):
-        picks.append(negs.iloc[0])  # the hard negative with the most matching points
+        picks.append(negs.iloc[0])
     fig, axes = plt.subplots(len(picks), 1, figsize=(8, 3.3 * len(picks)), squeeze=False)
     for ax, row in zip(axes[:, 0], picks):
         qi, ri = load_rgb(ds / row["query_path"]), load_rgb(ds / row["ref_path"])

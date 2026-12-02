@@ -1,4 +1,4 @@
-"""Settings from environment variables (Aspire injects ConnectionStrings__imagecopydb)."""
+"""Налаштування сервісу зі змінних середовища."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_nested_delimiter="__", extra="ignore")
 
     model_dir: Path = Field(default=Path("../models/v1"), validation_alias=AliasChoices("MODEL_DIR", "model_dir"))
-    # Npgsql-style ("Host=...;Username=...") as Aspire writes it, or a libpq URL / conninfo.
     database: str = Field(
         default="",
         validation_alias=AliasChoices("ConnectionStrings__imagecopydb", "DATABASE_URL", "database"),
@@ -42,7 +41,6 @@ _NPGSQL_KEYS = {
 
 
 def to_libpq(conn: str) -> str:
-    """Convert an Npgsql connection string to a libpq conninfo; other formats pass through."""
     if not conn or conn.startswith(("postgres://", "postgresql://")) or "=" not in conn or ";" not in conn:
         return conn
     parts = []

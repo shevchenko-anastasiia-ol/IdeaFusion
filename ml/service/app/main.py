@@ -1,18 +1,7 @@
-"""HTTP API of the copy detection service.
+"""HTTP API сервісу пошуку копій (перелік методів — у service/README.md).
 
-    POST   /v1/check                   check an image (upload or MinIO object) against the index
-    POST   /v1/index                   add a published image to the index
-    DELETE /v1/index/posts/{post_id}   remove a deleted/archived post from the index
-    DELETE /v1/index                   empty the index (before a full rebuild)
-    POST   /v1/checks                  record a check result for the moderation queue
-    GET    /v1/checks                  moderation queue (filter by zone/status)
-    GET    /v1/checks/{id}             one check
-    POST   /v1/checks/{id}/decision    moderator's decision
-    GET    /v1/checks/{id}/explanation.png   side-by-side picture of the match
-    GET    /health, GET /v1/model
-
-The service never blocks or deletes anything itself: it reports a calibrated P(copy), a match
-type and a risk zone; the platform shows them to the author and the moderator (requirement B5).
+Запуск:
+    py -m uv run uvicorn app.main:app --port 8000
 """
 
 from __future__ import annotations
@@ -55,9 +44,6 @@ def create_app(services: Services | None = None) -> FastAPI:
 
 def get_services(request: Request) -> Services:
     return request.app.state.services
-
-
-# -- schemas -------------------------------------------------------------------------
 
 
 class IndexRequest(BaseModel):

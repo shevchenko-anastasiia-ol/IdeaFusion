@@ -1,7 +1,9 @@
-"""Build the copy-detection dataset (originals, AugLy modifications, hard negatives).
+"""Побудова датасету: оригінали, 12 типів модифікацій AugLy, складні негативи, дистрактори.
 
+Запуск:
     uv run python scripts/03_build_dataset.py --config configs/dataset.yaml
-    uv run python scripts/03_build_dataset.py --config configs/dataset.yaml --n-originals 60 --name smoke
+
+Результати: data/processed/<dataset>/ (originals/, queries/, distractors/, *.parquet, dataset_meta.json)
 """
 
 from __future__ import annotations
@@ -35,7 +37,6 @@ def main() -> None:
     if args.workers is not None:
         cfg.workers = args.workers
 
-    # Relative paths in the config are relative to ml/research, wherever the script is run from.
     os.chdir(ROOT)
     summary = build(cfg)
     print(json.dumps(summary, indent=2, ensure_ascii=False, default=str))

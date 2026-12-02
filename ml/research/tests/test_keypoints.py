@@ -1,3 +1,9 @@
+"""Тести перевірки ключовими точками.
+
+Запуск:
+    uv run pytest tests/test_keypoints.py
+"""
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
@@ -35,8 +41,8 @@ def test_shared_frame_matches_only_on_the_border():
     a, b = _framed(_shapes(rng), frame), _framed(_shapes(rng), frame)
     same_frame = K.match(K.extract_with_mirror(a), K.extract(b))
     copy = K.match(K.extract_with_mirror(a), K.extract(a))
-    assert same_frame["kp_inliers"] >= 10  # the frame really matches
-    assert same_frame["kp_r_center_cov"] < 0.2  # ...but the work itself does not
+    assert same_frame["kp_inliers"] >= 10
+    assert same_frame["kp_r_center_cov"] < 0.2
     assert copy["kp_r_center_cov"] > 0.5
 
 
@@ -45,5 +51,4 @@ def test_unrelated_images_do_not_match():
         a, b = _shapes(np.random.default_rng(seed)), _shapes(np.random.default_rng(seed + 100))
         m = K.match(K.extract_with_mirror(a), K.extract(b))
         assert m["kp_inliers"] < 10
-        # A reported transform is never a degenerate collapse onto one point.
         assert m["kp_inliers"] == 0 or K.MIN_SCALE <= m["kp_scale"] <= K.MAX_SCALE

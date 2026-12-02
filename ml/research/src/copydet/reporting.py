@@ -1,4 +1,4 @@
-"""Markdown tables, per-type plots and false-positive grids for benchmark results."""
+"""Таблиці Markdown, графіки за типами модифікацій і сітки хибних збігів."""
 
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ def _op(result: dict, name: str) -> dict:
 
 
 def main_table(results: dict[str, dict], split: str) -> list[str]:
-    """One row per method: the numbers the thesis compares."""
     rows = [
         "| method | muAP | top-1 | recall@P99 | hard-neg FPR @P99 | **recall @ hard-neg FPR ≤ 1%** | same, oracle threshold | AUC copy vs hard-neg | ms/img |",
         "|---|---|---|---|---|---|---|---|---|",
@@ -95,7 +94,6 @@ def write_reports(results: dict[str, dict], out_dir: Path, split: str, title: st
 
 
 def save_false_positives(retr: Retrieval, view: SplitView, dataset: Path, out: Path, n: int = 8) -> None:
-    """The highest-scoring wrong top-1 matches: what the method confuses with a copy."""
     wrong = np.flatnonzero(retr.ref_idx[:, 0] != view.gt)
     worst = wrong[np.argsort(-retr.scores[wrong, 0])][:n]
     if len(worst) == 0:
